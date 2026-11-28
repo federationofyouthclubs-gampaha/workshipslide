@@ -48,7 +48,7 @@ small,.muted{color:var(--mu)}.muted{font-size:14px}
 footer{text-align:center;padding:20px;color:var(--mu);font-size:14px;border-top:1px solid var(--bd);margin-top:10px}
 </style></head>
 <body>
-<header><h1>ගීතිකා ඩෑෂ්බෝඩ්</h1><nav id="nav"></nav></header>
+<header><h1>ගීතිකා ඩෑෂ්බෝඩ්</h1><span id="sync" class="muted"></span><button id="gb">Google වලින් Sign in</button><button id="eb">Email එකෙන් Sign in</button><button id="lo" style="display:none">Sign out</button><nav id="nav"></nav></header>
 <main><section id="left"></section>
 <section class="card"><b>ප්‍රිවිව්</b><div id="stage" class="stage" style="margin-top:10px;background:#1b2a41"></div>
 <div class="ctl"><button id="pv">◀ ඉස්සරහට</button><span id="cnt" class="muted">0 / 0</span><button id="nx">පස්සට ▶</button></div>
@@ -57,6 +57,7 @@ footer{text-align:center;padding:20px;color:var(--mu);font-size:14px;border-top:
 <div id="wl"></div></section></main>
 <div id="out"><div id="os" class="stage"></div></div>
 <footer>Development By Minada Santhuja</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.9"></script>
 <script>
 const $=s=>document.querySelector(s);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -65,6 +66,36 @@ let S={h:[],c:[],tab:'add',eid:null,sel:[],q:'',pre:[],pi:0,form:{},blank:false}
 try{S.h=JSON.parse(localStorage.getItem('hy_h')||'[]');S.c=JSON.parse(localStorage.getItem('hy_c')||'[]')}catch(e){}
 try{ch=new BroadcastChannel('hy_live')}catch(e){}
 const save=()=>{try{localStorage.setItem('hy_h',JSON.stringify(S.h));localStorage.setItem('hy_c',JSON.stringify(S.c))}catch(e){}};
+const SUPA_URL='https://mbhitqrplphgagdwyyol.supabase.co',SUPA_KEY='sb_publishable_EwlcblV_60adCC_Tw3jTkA_EKZILycf';
+let SB=null,UID=null;
+const lg=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const setSync=(m,d)=>{const e=$('#sync');if(e)e.textContent=({ok:'\u2601 Supabase sync සක්‍රියයි',load:'\u2601 සම්බන්ධ වෙමින්...',off:'\u2601 Sign in වී නැත · මෙම browser එකේ පමණක් සුරැකේ',cfg:'\u2601 Supabase URL සහ KEY ෆයිල් එකේ දාන්න',err:'\u2601 Sync දෝෂයක්'}[m]||'')+(d?' — '+d:'')};
+const authUI=()=>{[['#gb',!UID],['#eb',!UID],['#lo',!!UID]].forEach(([q,v])=>{const e=$(q);if(e)e.style.display=v?'':'none'})};
+const cset=(k,o)=>{if(SB&&UID)SB.from('items').upsert({user_id:UID,kind:k,id:o.id,data:o}).then(r=>{if(r.error)setSync('err',r.error.message)})};
+const cdel=(k,id)=>{if(SB&&UID)SB.from('items').delete().match({user_id:UID,kind:k,id}).then(r=>{if(r.error)setSync('err',r.error.message)})};
+const upH=h=>cset('h',h),upC=c=>cset('c',c),delH=id=>cdel('h',id),delC=id=>cdel('c',id);
+async function pull(){setSync('load');
+ const r=await SB.from('items').select('kind,id,data');if(r.error){setSync('err',r.error.message);return}
+ const hs=[],cs=[];r.data.forEach(x=>(x.kind==='h'?hs:cs).push(x.data));
+ if(lg('hy_mig')!==UID){
+  S.h.forEach(h=>{if(!hs.some(x=>x.id===h.id)){hs.push(h);upH(h)}});
+  S.c.forEach(c=>{if(!cs.some(x=>x.id===c.id)){cs.push(c);upC(c)}});
+  try{localStorage.setItem('hy_mig',UID)}catch(e){}}
+ const by=(a,b)=>(a.ts||0)-(b.ts||0);
+ S.h=hs.sort(by);S.c=cs.sort(by);save();if(S.tab!=='add')render();setSync('ok')}
+function handle(se){const id=se&&se.user?se.user.id:null;if(id===UID)return;UID=id;authUI();if(UID)pull();else setSync('off')}
+async function initCloud(){authUI();
+ if(!window.supabase||SUPA_URL.startsWith('YOUR')){setSync('cfg');return}
+ try{SB=window.supabase.createClient(SUPA_URL,SUPA_KEY)}catch(e){setSync('err',e.message);return}
+ const back=location.origin+location.pathname;
+ $('#gb').onclick=()=>SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:back}});
+ $('#eb').onclick=async()=>{const email=prompt('ඔයාගේ email එක:');if(!email)return;
+  const r=await SB.auth.signInWithOtp({email,options:{emailRedirectTo:back}});
+  alert(r.error?'දෝෂයක්: '+r.error.message:'Email එකට එවූ link එක එබුවාම sign in වෙනවා.')};
+ $('#lo').onclick=()=>SB.auth.signOut();
+ setSync('load');
+ const g=await SB.auth.getSession();handle(g.data.session);
+ SB.auth.onAuthStateChange((_e,se)=>handle(se))}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const lines=t=>t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
 const mk=h=>h.slides.map((t,i)=>({t,e:(h.en||[])[i]||'',bg:h.bg,fg:h.fg,an:h.an,sz:h.sz,sh:h.sh||0,shc:h.shc||'#000000'}));
@@ -114,17 +145,17 @@ document.addEventListener('click',e=>{
  if(b.dataset.t){if(S.tab==='add'&&$('#ti'))S.form=readForm();S.tab=b.dataset.t;render();return}
  const a=b.dataset.a,i=b.dataset.i,h=S.h.find(x=>x.id===i);
  if(a==='save'){const f=readForm();if(!f.title||!f.slides.length){alert('නම සහ පද පේලි ඇතුළත් කරන්න');return}
-  if(S.eid){Object.assign(S.h.find(x=>x.id===S.eid),f)}else S.h.push({id:uid(),...f});
+  let hh;if(S.eid){hh=S.h.find(x=>x.id===S.eid);Object.assign(hh,f)}else{hh={id:uid(),ts:Date.now(),...f};S.h.push(hh)}upH(hh);
   save();preview(mk(f));S.eid=null;S.form={};S.tab='lib';render()}
  else if(a==='pvf'){S.form=readForm();preview(mk(S.form))}
  else if(a==='cancel'){S.eid=null;S.form={};render()}
  else if(a==='pv')preview(mk(h));
  else if(a==='ed'){S.eid=i;S.form={...h};S.tab='add';render();preview(mk(h))}
- else if(a==='del'){if(confirm('මෙම ගීතිකාව මකන්නද?')){S.h=S.h.filter(x=>x.id!==i);S.c.forEach(c=>c.ids=c.ids.filter(x=>x!==i));save();render()}}
+ else if(a==='del'){if(confirm('මෙම ගීතිකාව මකන්නද?')){const aff=S.c.filter(c=>c.ids.includes(i));S.h=S.h.filter(x=>x.id!==i);S.c.forEach(c=>c.ids=c.ids.filter(x=>x!==i));save();delH(i);aff.forEach(upC);render()}}
  else if(a==='mkc'){const n=$('#cn').value.trim();if(!n||!S.sel.length){alert('නමක් සහ ගීතිකා තෝරන්න');return}
-  S.c.push({id:uid(),name:n,ids:[...S.sel]});S.sel=[];save();render()}
+  const nc={id:uid(),ts:Date.now(),name:n,ids:[...S.sel]};S.c.push(nc);S.sel=[];save();upC(nc);render()}
  else if(a==='pc'){const c=S.c.find(x=>x.id===i);preview(c.ids.flatMap(id=>{const g=S.h.find(x=>x.id===id);return g?mk(g):[]}))}
- else if(a==='dc'){if(confirm('මෙම කලෙක්ෂන් එක මකන්නද?')){S.c=S.c.filter(x=>x.id!==i);save();render()}}
+ else if(a==='dc'){if(confirm('මෙම කලෙක්ෂන් එක මකන්නද?')){S.c=S.c.filter(x=>x.id!==i);save();delC(i);render()}}
 });
 document.addEventListener('change',e=>{const s=e.target.dataset.s;if(s){S.sel=e.target.checked?[...S.sel,s]:S.sel.filter(x=>x!==s)}});
 if(location.hash==='#output'){
@@ -140,6 +171,6 @@ if(location.hash==='#output'){
  $('#blk').onclick=()=>{S.blank=true;show()};
  document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(e.key==='ArrowRight'||e.key===' ')go(1);else if(e.key==='ArrowLeft')go(-1)});
- render();show();
+ render();show();initCloud();
 }
 </script></body></html>
